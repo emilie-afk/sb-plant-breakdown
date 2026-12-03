@@ -1,6 +1,8 @@
 // collector/src/lib.mjs — pure functions, no browser, no network.
 // Everything here is unit-tested (tests/collector.test.mjs).
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { validateVendorMasterConfig } from './vendormap.mjs';
 const require = createRequire(import.meta.url);
 // The dashboard's own validated parser: the collector refuses exactly what
@@ -365,6 +367,19 @@ export function validateConfig(cfg) {
     if (/secret|password|token|apikey|api_key/i.test(k) && !/CredentialTarget$/.test(k)) errs.push(`Config key "${k}" looks like a secret. Secrets belong in Windows Credential Manager, not the config file.`);
   }
   return errs;
+}
+
+// Whether a module was started directly (`node src/x.mjs`) rather than
+// imported. Compares file paths, not URL text: on Windows a URL's pathname is
+// "/C:/…" with spaces encoded as %20, which never equals the argv path.
+export function isMainModule(argv1, metaUrl, platform = process.platform) {
+  if (!argv1 || !metaUrl) return false;
+  const win = platform === 'win32';
+  const P = win ? path.win32 : path.posix;
+  let self;
+  try { self = fileURLToPath(metaUrl, { windows: win }); } catch { return false; }
+  const a = P.resolve(argv1), b = P.resolve(self);
+  return win ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
 export function runId(now = new Date()) { return 'pbx_' + now.toISOString().replace(/[:.]/g, '-'); }

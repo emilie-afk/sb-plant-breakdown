@@ -85,12 +85,14 @@
     return '<td class="num ' + cls + '">' + signedVal(ch.abs, measure) + "</td>";
   }
   // Both numbers together, for cards and summaries.
-  function changeSub(ch, measure) {
+  // `vs` names the comparison period ("Nov 1–2, 2026") when the caller knows it,
+  // so a partial month is never read as compared with a full month.
+  function changeSub(ch, measure, vs) {
     if (!ch || ch.state === "unknown") return "no prior period";
     if (ch.state === "new") return "New / no prior sales";
     if (ch.state === "none") return "—";
     var cls = ch.abs > 0 ? "up" : ch.abs < 0 ? "down" : "flat";
-    return '<span class="' + cls + '">' + signedVal(ch.abs, measure) + " (" + pct1(ch.pct) + ")</span> vs prior period";
+    return '<span class="' + cls + '">' + signedVal(ch.abs, measure) + " (" + pct1(ch.pct) + ")</span> vs " + (vs ? esc(vs) : "prior period");
   }
   // Attributes recorded beside the group (they never change it).
   function attrBadges(r) {

@@ -244,10 +244,10 @@
         }
         if (isShopifyRecord(r)) {
           MEASURES.concat(SUMMED_EXTRA).forEach(function (f) { m.cur[f] += (r.cur && r.cur[f]) || 0; });
-          POINT_IN_TIME.forEach(function (f) { m.cur[f] = (r.cur && r.cur[f]) || 0; });
+          POINT_IN_TIME.forEach(function (f) { m.cur[f] = r.cur && r.cur[f] != null ? r.cur[f] : null; });
         } else {
           AMAZON_SUMMED.forEach(function (f) { m[f] += +r[f] || 0; });
-          m.inv = +r.inv || 0;
+          m.inv = r.inv == null ? null : +r.inv || 0;
         }
         m.invAsOf = part.end;
         m.sourceRows += r.sourceRows || 1;
@@ -260,7 +260,8 @@
     order.forEach(function (k) {
       var m = by[k];
       if (m.invAsOf !== latestEnd) {
-        if (m.cur) POINT_IN_TIME.forEach(function (f) { m.cur[f] = 0; }); else m.inv = 0;
+        // not in the latest report: its current stock is unknown, not zero
+        if (m.cur) POINT_IN_TIME.forEach(function (f) { m.cur[f] = null; }); else m.inv = null;
         m.invAsOf = latestEnd; m.invKnown = false;
       } else m.invKnown = true;
     });
@@ -269,6 +270,7 @@
   function finish(m) {
     if (m.cur) {
       MEASURES.concat(SUMMED_EXTRA, POINT_IN_TIME).forEach(function (f) {
+        if (m.cur[f] == null && POINT_IN_TIME.indexOf(f) >= 0) return;
         m.cur[f] = f === "units" || f === "glance" || f === "inv" ? Math.round(m.cur[f]) : r2(m.cur[f]);
       });
       // legacy flat fields the older tabs read, derived from the totals
@@ -308,7 +310,8 @@
       var x = Object.assign({}, p);
       x.prior = zeros(MEASURES); MEASURES.forEach(function (f) { x.prior[f] = p.cur[f] || 0; });
       x.cur = zeros(MEASURES.concat(SUMMED_EXTRA, POINT_IN_TIME));
-      ["units", "gross", "disc", "ret", "net", "tax", "rev", "avg", "glance", "conv", "inv"].forEach(function (f) { x[f] = 0; });
+      ["units", "gross", "disc", "ret", "net", "tax", "rev", "avg", "glance", "conv"].forEach(function (f) { x[f] = 0; });
+      x.inv = null; POINT_IN_TIME.forEach(function (f) { x.cur[f] = null; });   // not in the current period: stock unknown
       x.priorKnown = true; x.onlyInComparison = true;
       out.push(x);
     });

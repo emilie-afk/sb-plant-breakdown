@@ -166,7 +166,8 @@ export function validateProductReport(payload) {
       let bad = false;
       for (const k of MEASURES.concat(AMAZON_EXTRA)) {
         const v = r.cur ? r.cur[k] : undefined;
-        if (v == null) { out.cur[k] = 0; continue; }
+        // Inventory not reported for a product stays unknown (null), never 0.
+        if (v == null) { out.cur[k] = k === "inv" ? null : 0; continue; }
         const n = Number(v);
         if (!Number.isFinite(n)) { err("non_numeric", "Row " + (i + 1) + " has a non-numeric " + k + "."); bad = true; break; }
         out.cur[k] = k === "units" || k === "glance" || k === "inv" ? Math.round(n) : r2(n);

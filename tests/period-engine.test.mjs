@@ -233,7 +233,7 @@ test('inventory is point-in-time: the latest month, with its date', () => {
   // Product 5 sells only in even months, so it is absent from September: no
   // current inventory figure, rather than August's stale one.
   const p5 = recs.find(r => r.productId === '1005' && r.salesChannel === 'Online Store');
-  assert.equal(p5.cur.inv, 0); assert.equal(p5.invKnown, false);
+  assert.equal(p5.cur.inv, null, 'unknown, never 0 (0 would read as out of stock)'); assert.equal(p5.invKnown, false);
   const snap = PE.periodBuildSnapshot('shopify', plan, null, recs, {});
   assert.equal(snap.meta.inventoryAsOf, '2025-09-30');
 });

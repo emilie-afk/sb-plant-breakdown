@@ -32,6 +32,8 @@
   "shipstation": { "baseUrl": "https://ship.shipstation.com", "backfill": { "earliest": "2024-01", "maxPerRun": 2 },
     "storeGroups": [ { "match": "^example supplier", "group": "Example Supplier" } ] },
   "_storeGroupsComment": "Optional. Groups ShipStation store names into one market store (case-insensitive regex). Use the same rules as the dashboard's private market_config setting so saved reports keep the same store names; keep the real rules in config.local.json only.",
+  "_amazonComment": "Optional. Checks for Amazon Custom Analytics child-item exports imported with src/amazon-import.mjs. requireIndependentCheck: refuse a file unless a daily report for the same days is given (--daily). freshMinutes: how long after the recorded collection time the file may have been saved.",
+  "amazon": { "marketplace": "United States", "requireIndependentCheck": true, "freshMinutes": 120 },
   "periods": {
     "daily": ["month-to-date"],
     "closedMonths": { "lookback": 2, "onDays": [1, 2, 9, 16, 23] },

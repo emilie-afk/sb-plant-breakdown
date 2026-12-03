@@ -39,7 +39,7 @@ const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 const R = { site, startedAt: new Date().toISOString(), checks: {} };
 const pass = (name, ok, detail) => { R.checks[name] = { ok: !!ok, detail }; console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + JSON.stringify(detail).slice(0, 300) : '')); };
-const text = async (sel) => (await page.locator(sel).innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+const text = async (sel) => (await page.locator(sel).textContent().catch(() => '')).replace(/\s+/g, ' ').trim();
 const shot = (n) => page.screenshot({ path: path.join(outDir, n + '.png') });
 
 function parseCsvText(text) {
@@ -69,7 +69,7 @@ async function waitUnlocked(label) {
   }
   await page.waitForSelector('#sb-login', { state: 'hidden', timeout: 600000 });
   await page.waitForSelector('#sb-data-status', { timeout: 60000 });
-  await page.waitForFunction(() => /Sales period|No saved Shopify report|not connected/.test(document.querySelector('#sb-data-status')?.innerText || ''), null, { timeout: 60000 });
+  await page.waitForFunction(() => /Sales period|No saved Shopify report|not connected/.test(document.querySelector('#sb-data-status')?.textContent || ''), null, { timeout: 60000 });
   await page.waitForTimeout(2000);
 }
 

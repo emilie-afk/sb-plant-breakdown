@@ -699,11 +699,23 @@
   var MKEYS = ["units", "gross", "disc", "ret", "net", "tax", "total", "glance", "inv"];
   var INT_KEYS = { units: 1, glance: 1, inv: 1 };
 
-  function zero() { var o = {}; MKEYS.forEach(function (k) { o[k] = 0; }); return o; }
-  function add(dst, src) { MKEYS.forEach(function (k) { dst[k] += (src && src[k]) || 0; }); return dst; }
+  function zero() { var o = {}; MKEYS.forEach(function (k) { o[k] = 0; }); o.invKnownN = 0; o.invUnknownN = 0; return o; }
+  // Unknown inventory (null) is never added as 0: the known figures are summed
+  // and the unknown ones counted, so a total can say how much it leaves out.
+  function add(dst, src) {
+    MKEYS.forEach(function (k) {
+      if (k === "inv") {
+        if (src && src.inv == null) { dst.invUnknownN = (dst.invUnknownN || 0) + 1; return; }
+        dst.invKnownN = (dst.invKnownN || 0) + 1;
+      }
+      dst[k] += (src && src[k]) || 0;
+    });
+    return dst;
+  }
   function r2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
   function finish(o) {
     MKEYS.forEach(function (k) { o[k] = INT_KEYS[k] ? Math.round(o[k] || 0) : r2(o[k] || 0); });
+    if (o.invUnknownN && !o.invKnownN) o.inv = null;   // nothing known: unknown, not 0
     return o;
   }
 

@@ -102,7 +102,7 @@
           productType: "(not in Amazon export)",
           cur: { units: p.units || 0, net: caps.hasRevenue === false ? 0 : (p.rev || 0),
                  total: caps.hasRevenue === false ? 0 : (p.rev || 0),
-                 glance: p.glance || 0, inv: caps.hasInventory ? (p.inv || 0) : 0,
+                 glance: p.glance || 0, inv: caps.hasInventory ? (p.inv == null ? null : p.inv) : 0,
                  gross: 0, disc: 0, ret: 0, tax: 0 },
           extra: (p.shipped || p.shippedRev || p.orderItems)
             ? { shipped: p.shipped || 0, shippedRev: p.shippedRev || 0, orderItems: p.orderItems || 0 } : null
@@ -185,7 +185,7 @@
           glance: r.cur.glance || 0, units: r.cur.units || 0,
           conv: r.cur.glance ? r.cur.units / r.cur.glance : 0,
           rev: r.cur.net || 0, avg: r.cur.units ? r2((r.cur.net || 0) / r.cur.units) : 0,
-          inv: r.cur.inv || 0, shipped: x.shipped || 0, shippedRev: x.shippedRev || 0, orderItems: x.orderItems || 0,
+          inv: r.cur.inv == null ? null : r.cur.inv, shipped: x.shipped || 0, shippedRev: x.shippedRev || 0, orderItems: x.orderItems || 0,
           revenueKnown: caps.hasRevenue !== false, inventoryKnown: !!caps.hasInventory,
           genus: "(no genus)"
         };

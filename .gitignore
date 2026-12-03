@@ -11,3 +11,10 @@ worker/wrangler.local.toml
 worker/.wrangler/
 _private_acceptance/
 _private_tests/
+
+# Amazon exports and their collection records stay private (never committed)
+*.collection.json
+metric-data*.xlsx
+BusinessReport*.csv
+amazon-*-20[0-9][0-9]-*.csv
+amazon-*-20[0-9][0-9]-*.xlsx
