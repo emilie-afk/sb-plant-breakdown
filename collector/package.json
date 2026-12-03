@@ -8,7 +8,8 @@
     "login": "node src/login.mjs --config config.local.json",
     "login:shipstation": "node src/login.mjs --config config.local.json --shipstation",
     "collect": "node src/collect.mjs --config config.local.json",
-    "dry-run": "node src/collect.mjs --config config.local.json --dry-run"
+    "dry-run": "node src/collect.mjs --config config.local.json --dry-run",
+    "amazon-import": "node src/amazon-import.mjs --config config.local.json"
   },
   "dependencies": {
     "playwright": "1.56.0"

@@ -57,7 +57,7 @@
         tax: 0,
         total: sales,        // identical: the export states no tax
         glance: Math.round(+p.glance || 0),
-        inv: Math.round(+p.inv || 0)
+        inv: p.inv == null && p.inventoryKnown ? null : Math.round(+p.inv || 0)
       },
       prior: blank(),
       priorKnown: false,

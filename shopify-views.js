@@ -504,6 +504,7 @@
   }
 
   function renderProvenance(id, snap, all, excluded, scoped) {
+    setVsLabel(snap);
     var el = document.getElementById(id);
     if (!el) return;
     var m = snap.meta || {};
@@ -581,7 +582,13 @@
              (c.sub ? '<div class="sub">' + c.sub + "</div>" : "") + "</div>";
     }).join("");
   }
-  var changeSub = function (ch, measure) { return BUI.changeSub(ch, measure); };
+  var changeSub = function (ch, measure) { return BUI.changeSub(ch, measure, VS_LABEL); };
+  // The comparison period of the report on screen, set before cards render.
+  var VS_LABEL = null;
+  function setVsLabel(snap) {
+    var c = snap && snap.meta && snap.meta.comparison;
+    VS_LABEL = c && c.start && c.end && window.periodRangeText ? window.periodRangeText(c.start, c.end) : null;
+  }
 
   function renderGroupChart(scoped, measure) {
     var buckets = PG.aggregateByGroup(scoped).sort(function (a, b) { return b.cur[measure] - a.cur[measure]; }).slice(0, 25);

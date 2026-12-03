@@ -265,6 +265,17 @@
     });
   }
 
+  // Workbooks: recover ASINs written as HYPERLINK formulas without a cached
+  // value (Custom Analytics exports), so rows keep their ASIN identity.
+  var origReadFile = window.readFile;
+  if (typeof origReadFile === "function") {
+    window.readFile = async function (file) {
+      var wb = await origReadFile(file);
+      if (window.amazonRecoverHyperlinkLabels) window.amazonRecoverHyperlinkLabels(wb);
+      return wb;
+    };
+  }
+
   var origHandleFileAz = window.handleFile;
   window.handleFile = async function (source, file) {
     if (source !== "amazon") return origHandleFileAz(source, file);
@@ -401,6 +412,7 @@
       cell: function (r) { return '<td class="num">' + BUI.money(PG.avgPerUnit(r.cur)) + "</td>"; } },
     { k: "inv", label: "Inventory", cls: "num", sortVal: function (r) { return r.cur.inv; },
       cell: function (r) {
+        if (r.cur.inv == null) return '<td class="num small" title="Not reported for this product">Unavailable</td>';
         return '<td class="num">' + (r.cur.inv === 0 && r.cur.units > 0
           ? '<span class="badge alert">0</span>' : BUI.count(r.cur.inv)) + "</td>";
       },
@@ -445,7 +457,12 @@
     { k: "avg", label: "Avg / unit", cls: "num", sortVal: function (b) { return PG.avgPerUnit(b.cur); },
       cell: function (b) { return '<td class="num">' + BUI.money(PG.avgPerUnit(b.cur)) + "</td>"; } },
     { k: "inv", label: "Inventory", cls: "num", sortVal: function (b) { return b.cur.inv; },
-      cell: function (b) { return '<td class="num">' + BUI.count(b.cur.inv) + "</td>"; } },
+      cell: function (b) {
+        if (b.cur.inv == null) return '<td class="num small" title="Not reported for any product in this group">Unavailable</td>';
+        return '<td class="num">' + BUI.count(b.cur.inv) + (b.cur.invUnknownN
+          ? ' <span class="small" title="These products have no inventory figure; they are left out of the total, not counted as 0">+' +
+            BUI.count(b.cur.invUnknownN) + " unknown</span>" : "") + "</td>";
+      } },
     { k: "share", label: "Share", cls: "num", sortVal: function (b) { return b.share; },
       cell: function (b) { return '<td class="num">' + (b.share * 100).toFixed(1) + "%</td>"; } },
     { k: "prior", label: "Prior", cls: "num", sortVal: function (b) { return pk(b) ? b.prior[m()] : null; },

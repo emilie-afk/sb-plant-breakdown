@@ -245,6 +245,7 @@
     var snap = snapshots.find(function (x) { return x.id === state.shopify.snapshotId; }) || null;
     var col = AUTO.collection;
     var lines = [];
+    var alerts = [];      // stay visible under the one-line status
     var head;
     if (snap && snap.meta && snap.meta.period) {
       var pp = snap.meta.period;
@@ -279,8 +280,8 @@
           " · imported " + esc(when(sh.activated_at || sh.imported_at)) + (sh.confirmed_at ? " · last confirmed " + esc(when(sh.confirmed_at)) : "") + "</div>";
       }
       if (AUTO.current && snap !== AUTO.current && AUTO.status === "ok" && !(window.SBPeriodView && window.SBPeriodView.isActive())) {
-        head += '<div class="small">You are viewing an earlier report. Latest saved: ' + esc(AUTO.current.label) +
-                ' — <a href="#" data-ds-latest>show latest</a></div>';
+        alerts.push('You are viewing an earlier report. Latest saved: ' + esc(AUTO.current.label) +
+                ' — <a href="#" data-ds-latest>show latest</a>');
       }
     } else if (AUTO.status === "loading") head = "Loading the latest saved Shopify report…";
     else if (AUTO.status === "none") head = "<b>No saved Shopify report yet.</b> Reports appear here automatically after the daily collection.";
@@ -293,20 +294,52 @@
         (col.lastSuccessAt ? esc(when(col.lastSuccessAt)) : "none yet") +
         (AUTO.checkedAt ? " · checked " + esc(when(AUTO.checkedAt)) : "") + "</span>");
       if (col.failure) {
-        lines.push('<span style="color:#b71c1c">⛔ <b>The last automatic collection failed</b> (' + esc(when(col.failureAt)) + "): " +
+        alerts.push('<span style="color:#b71c1c">⛔ <b>' + esc(failureHeadline(col.failure)) + "</b> (" + esc(when(col.failureAt)) + "): " +
           esc(col.failure.error_message || col.failure.error_code || "unknown error") +
           ". The analysis below is the last successful report.</span>");
       } else if (col.stale && col.lastSuccessAt) {
-        lines.push('<span style="color:#8a5a00">⚠ No successful collection for more than a day. The collector PC must be on and signed in at the scheduled time.</span>');
+        alerts.push('<span style="color:#8a5a00">⚠ <b>Data delayed.</b> No successful collection for more than a day. The collector PC must be on and signed in at the scheduled time.</span>');
       }
     }
     if (AUTO.status === "offline") {
-      lines.push('<span style="color:#8a5a00">⚠ Could not refresh from shared storage (' + esc(AUTO.error) + ")." +
+      alerts.push('<span style="color:#8a5a00">⚠ Could not refresh from shared storage (' + esc(AUTO.error) + ")." +
         (snap ? " Showing the copy saved in this browser." : "") + "</span>");
     }
-    return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap">' +
-      '<div style="display:flex;flex-direction:column;gap:3px">' + lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" +
-      '<div style="display:flex;gap:6px">' + (loadConn() ? '<button class="tab" data-ds-refresh>Refresh</button>' : "") + "</div></div>";
+    // One short line: "Data through Dec 1 · Partial · Updated Dec 2". The
+    // collection, import and revision details sit under "Details".
+    var main;
+    if (snap) {
+      var thru = (snap.meta && snap.meta.period && snap.meta.period.coverage && snap.meta.period.coverage.end) ||
+                 (snap.meta && snap.meta.current && snap.meta.current.end) || snap.endDate;
+      var pst = snap.meta && snap.meta.period ? snap.meta.period.status : null;
+      var partial = pst ? pst !== "complete" : !!window.sharedPeriodInfo(snap.startDate, thru).partial;
+      main = "Data through <b>" + esc(shortDay(thru)) + "</b> · " +
+        (partial ? '<span class="badge type-other">Partial</span>' : '<span class="badge ok">Complete</span>') +
+        (col && col.lastSuccessAt ? " · Updated " + esc(shortStamp(col.lastSuccessAt)) : "");
+    } else main = head;
+    return '<div class="ds-line"><div class="ds-main">' + main +
+      (snap ? ' <details class="more"><summary>Details</summary><div class="more-body small">' +
+        lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div></details>" : "") + "</div>" +
+      '<div style="display:flex;gap:6px">' + (loadConn() ? '<button class="tab" data-ds-refresh>Refresh</button>' : "") + "</div></div>" +
+      alerts.map(function (a) { return '<div class="ds-alert">' + a + "</div>"; }).join("");
+  }
+  // "Sign-in needed", "Upload failed" or "Collection failed": what someone has to do.
+  function failureHeadline(f) {
+    var t = ((f.error_code || "") + " " + (f.error_message || "")).toLowerCase();
+    if (/sign.?in|2fa|login|signed out/.test(t)) return "Sign-in needed";
+    if (/upload|refused|ingest/.test(t)) return "Upload failed";
+    return "The last automatic collection failed";
+  }
+  function shortDay(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ""));
+    if (!m) return String(ymd || "");
+    return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + (+m[3]);
+  }
+  function shortStamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return String(iso || "");
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " +
+           d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   }
   function renderStatus() {
     ["sb-data-status", "vn-data-status"].forEach(function (id) {

@@ -170,7 +170,13 @@
     var auth = authFor(src);
     var av = window.periodAvailability(auth, { today: storeToday() });
     if (!av.earliest) {
-      return src === "amazon" ? '<span class="small">No monthly Amazon reports in shared storage yet. Upload them under ⚙ Data settings to compare months, quarters and years.</span>' : "";
+      if (src !== "amazon") return "";
+      // Say plainly what is on screen: a browser-only snapshot is not shared history.
+      var onScreen = snapshots.filter(function (x) { return x.id === state.amazon.snapshotId; })[0];
+      return '<span class="small">' + (onScreen
+        ? "<b>Showing a saved " + esc(onScreen.label) + " snapshot.</b> No Amazon reports have been added to shared history."
+        : "No Amazon reports have been added to shared history yet.") +
+        " Add them under ⚙ Data settings → Amazon to compare months, quarters and years.</span>";
     }
     var sel = PV.sel[src] || { kind: "month" };
     var plan = PV.plan[src], cmp = PV.cmp[src];
@@ -189,34 +195,53 @@
     if (!PV.active[src]) {
       h += ' <button class="tab" data-pv-apply="' + src + '">Show this period</button> <span class="small">(an individual report is on screen)</span>';
     }
-    var notes = [];
-    if (PV.error[src]) notes.push('<span style="color:#b71c1c">' + esc(PV.error[src]) + "</span>");
+    // One short line says what is shown and what it is compared with. Anything
+    // that needs attention stays visible; the rest is under "Period details".
+    var head = [], warn = [], more = [];
+    if (PV.error[src]) warn.push(esc(PV.error[src]));
     if (plan && PV.active[src]) {
-      notes.push("<b>" + esc(plan.label) + "</b>");
-      notes.push("Uses " + plan.revisionsUsed.map(function (u) {
+      head.push("<b>" + esc(plan.label) + "</b>");
+      more.push("Uses " + plan.revisionsUsed.map(function (u) {
         return esc(window.periodRangeText(u.start, u.end)) + " (rev. " + u.revision + ")";
       }).join(", "));
       if (cmp && src === "shopify") {
-        if (cmp.available) notes.push("Compared with " + esc(window.periodRangeText(cmp.start, cmp.end)) + " — " + esc(cmp.label) + ", from stored monthly reports" +
+        var vs = comparisonLabel(plan, cmp);
+        if (vs) head.push(vs);
+        if (cmp.available) more.push("Compared with " + esc(window.periodRangeText(cmp.start, cmp.end)) + " — " + esc(cmp.label) + ", from stored monthly reports" +
           (plan.missing.length ? " (only the counterparts of months that have a report: " + cmp.parts.map(function (x) { return esc(x.counterpart); }).join(", ") + ")" : "") + ".");
-        else if (cmp.embedded) notes.push("Compared with " + esc(window.periodRangeText(cmp.embedded.start, cmp.embedded.end)) +
+        else if (cmp.embedded) more.push("Compared with " + esc(window.periodRangeText(cmp.embedded.start, cmp.embedded.end)) +
           " — Shopify's previous period of equal length, inside the same report (no stored report for the previous month covers the same days).");
-        else if (PV.compare[src] !== "none") notes.push('<span style="color:#8a5a00">No comparison: ' + esc(cmp.reason || "") + "</span>");
+        else if (PV.compare[src] !== "none") warn.push("No comparison: " + esc(cmp.reason || ""));
       }
       var shown = snapshots.filter(function (x) { return x.id === state[src].snapshotId; })[0];
       if (src === "amazon" && shown && shown.meta && shown.meta.inventoryAsOf) {
-        notes.push("Inventory is point-in-time: the latest report's figure, as of " + esc(shown.meta.inventoryAsOf) + " (never added across months).");
+        more.push("Inventory is point-in-time: the latest report's figure, as of " + esc(shown.meta.inventoryAsOf) + " (never added across months).");
       }
       if (src === "shopify" && shown && window.shopifyChannelStatus) {
         var ov = window.shopifyOverlapNote(window.shopifyChannelStatus(shown));
-        if (ov) notes.push('<span style="color:#8a5a00">⚠ ' + esc(ov) + "</span>");
+        if (ov) warn.push(esc(ov));
       }
     }
-    notes.push('<span class="small">History from ' + esc(av.earliest) + (av.gaps.length ? ' · <span style="color:#8a5a00">no report for ' + av.gaps.map(esc).join(", ") + "</span>" : " · no gaps") +
-      ' · <a href="#" data-pv-history>report history</a></span>');
+    if (av.gaps.length) warn.push("No report for " + av.gaps.map(esc).join(", ") + ".");
+    more.push("History from " + esc(av.earliest) + (av.gaps.length ? "" : " · no gaps") +
+      ' · <a href="#" data-pv-history>report history</a>');
     return '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%">' + h + "</div>" +
       '<div class="small" style="width:100%;display:flex;flex-direction:column;gap:2px;margin-top:4px">' +
-      notes.map(function (n) { return "<div>" + n + "</div>"; }).join("") + "</div>";
+      (head.length ? "<div>" + head.join(" · ") + "</div>" : "") +
+      warn.map(function (n) { return '<div style="color:#8a5a00">⚠ ' + n + "</div>"; }).join("") +
+      '<details class="more"><summary>Period details</summary><div class="more-body">' +
+      more.map(function (n) { return "<div>" + n + "</div>"; }).join("") + "</div></details></div>";
+  }
+
+  // "Dec 1–2, 2026 vs Nov 1–2, 2026": both ranges spelled out, so a partial
+  // month is never read as a full month.
+  function comparisonLabel(plan, cmp) {
+    var c = plan.coverage || (plan.start && plan.end ? { start: plan.start, end: plan.end } : null);
+    var cur = c ? window.periodRangeText(c.start, c.end) : null;
+    var prev = cmp.available ? window.periodRangeText(cmp.start, cmp.end)
+      : cmp.embedded ? window.periodRangeText(cmp.embedded.start, cmp.embedded.end) : null;
+    if (!cur || !prev) return "";
+    return esc(cur) + " vs " + esc(prev);
   }
 
   function renderBars() {

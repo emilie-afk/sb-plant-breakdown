@@ -68,7 +68,7 @@
     sku:      ["sku", "merchant sku", "seller sku"],
     glance:   ["glance views", "featured offer glance views", "sessions - total", "sessions",
                "page views - total", "page views"],
-    conv:     ["conversion rate (%)", "conversion rate", "unit session percentage", "unit session percentage - b2b"],
+    conv:     ["conversion rate (%)", "conversion rate", "unit session percentage", "unit session percentage (%)", "unit session percentage - b2b"],
     units:    ["ordered units", "units ordered", "units ordered - b2b", "quantity ordered"],
     shipped:  ["shipped units", "units shipped"],
     revenue:  ["ordered revenue", "ordered product sales", "ordered product sales - b2b", "product sales"],
@@ -124,7 +124,12 @@
     "asin | item name | conversion rate (%) | featured offer glance views | featured offer rate | ordered units | shipped units":
       "metric-data v1",
     "asin | item name | glance views | conversion rate (%) | shipped units | average selling price | shipped revenue | available inventory units | ordered revenue | total order items | units per order item | ordered units":
-      "metric-data v2"
+      "metric-data v2",
+    // Custom Analytics → Detail Page Sales and Traffic → By Child Item (the
+    // replacement for Business Reports). Same measures as the Business Reports
+    // child-item export: sessions, ordered units, ordered revenue, order items.
+    "parent asin | parent item name | asin | item name | sessions | session percentage (%) | session percentage b2b (%) | page views | page views - total - b2b | featured offer rate | featured offer percentage (b2b) (%) | ordered units | b2b total ordered units | unit session percentage (%) | unit session percentage b2b (%) | ordered revenue | b2b total ordered product sales | total order items | b2b total ordered items":
+      "custom analytics child item"
   };
   function shortHash(str) {
     var h = 5381;
@@ -171,7 +176,8 @@
   function assessFormat(headerRow, mapping, knownSignatures) {
     var res = resolveColumns(headerRow, mapping);
     var sig = headerSignature(headerRow);
-    var known = (knownSignatures || []).indexOf(sig) >= 0;
+    // Built-in formats are known by their exact header fingerprint.
+    var known = !!KNOWN_FORMATS[sig] || (knownSignatures || []).indexOf(sig) >= 0;
     var missingCore = [];
     if (res.cols.title == null) missingCore.push("title");
     if (res.cols.asin == null && res.cols.sku == null) missingCore.push("asin");
@@ -329,7 +335,9 @@
 
       // Amazon puts a Total line at the top. Keep it for reconciliation
       // instead of silently discarding it.
-      if (first.toLowerCase() === "total") {
+      // Custom Analytics writes "Total" in the first (Parent ASIN) column instead.
+      var lead = String(r[0] == null ? "" : r[0]).trim().toLowerCase();
+      if (first.toLowerCase() === "total" || (lead === "total" && !title)) {
         var g = function (k) { return c[k] != null ? num(r[c[k]]) : null; };
         out.totalsRow = {
           glance: g("glance"), conv: g("conv"), units: g("units"), shipped: g("shipped"),
@@ -382,7 +390,9 @@
         shippedRev: shippedRevenue != null ? r2(shippedRevenue) : 0,
         amazonAsp: asp != null ? r2(asp) : null,
         orderItems: c.orderItems != null ? Math.round(num(r[c.orderItems]) || 0) : 0,
-        inv: inv != null ? Math.round(inv) : 0,
+        // A blank inventory cell is not a zero: it stays unknown, so it can
+        // never raise an out-of-stock alert. Files without the column keep 0.
+        inv: inv != null ? Math.round(inv) : (c.inv != null ? null : 0),
         revenueKnown: cap.hasRevenue,
         inventoryKnown: false            // settled below, once every row is seen
       });
@@ -437,7 +447,38 @@
     return out;
   }
 
+  // Custom Analytics exports write each ASIN as a formula,
+  //   =HYPERLINK("https://amazon.com/dp/B0…", "B0…")
+  // with no cached value, so a workbook reader sees an empty cell. Only the
+  // label — the second string literal — is taken, as plain text; nothing is
+  // evaluated and the link is dropped. Cells with any other formula, or with a
+  // value already, are left as they are.
+  var HYPERLINK_RE = /^\s*HYPERLINK\(\s*"(?:[^"]|"")*"\s*[,;]\s*"((?:[^"]|"")*)"\s*\)\s*$/i;
+  function hyperlinkLabel(formula) {
+    var m = HYPERLINK_RE.exec(String(formula == null ? "" : formula));
+    return m ? m[1].replace(/""/g, '"') : null;
+  }
+  function recoverHyperlinkLabels(wb) {
+    var n = 0;
+    if (!wb || !wb.Sheets) return n;
+    Object.keys(wb.Sheets).forEach(function (name) {
+      var ws = wb.Sheets[name];
+      Object.keys(ws).forEach(function (addr) {
+        if (addr.charAt(0) === "!") return;
+        var c = ws[addr];
+        if (!c || !c.f || (c.v != null && c.v !== "")) return;
+        var label = hyperlinkLabel(c.f);
+        if (label == null) return;
+        c.t = "s"; c.v = label; c.w = label; delete c.f; delete c.h;
+        n++;
+      });
+    });
+    return n;
+  }
+
   return {
+    amazonHyperlinkLabel: hyperlinkLabel,
+    amazonRecoverHyperlinkLabels: recoverHyperlinkLabels,
     AMAZON_FIELDS: FIELDS,
     amazonNorm: norm,
     amazonNum: num,

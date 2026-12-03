@@ -69,6 +69,8 @@ page.on('pageerror', e => errors.push(e.message));
 page.on('dialog', d => d.accept());
 const wait = (ms) => page.waitForTimeout(ms);
 const injected = () => page.evaluate(() => ({ els: document.querySelectorAll('[data-xss]').length, ran: !!window.__sbXss }));
+// Sign out sits in the account menu: open it, then click.
+const signOutClick = async () => { await page.evaluate(() => { const m = document.getElementById('acct-menu'); if (m) m.open = true; }); await page.click('#sb-logout'); };
 const dev = (q) => page.evaluate(async (q) => (await fetch('/__dev/control?' + q)).json(), q);
 
 // Sign in with (the harness's fake) Google: button -> provider page -> account.
@@ -82,7 +84,7 @@ async function signIn() {
   await page.goto(site + '/'); await wait(1500);
   if (await page.isVisible('#sb-login-form')) await googleSignIn(EMAIL);
   await page.waitForSelector('#sb-login', { state: 'hidden', timeout: 30000 });
-  await page.waitForFunction(() => /Sales period/.test(document.querySelector('#sb-data-status')?.innerText || ''), null, { timeout: 30000 });
+  await page.waitForFunction(() => /Sales period/.test(document.querySelector('#sb-data-status')?.textContent || ''), null, { timeout: 30000 });
   await wait(1500);
 }
 
@@ -269,7 +271,7 @@ try {
   // ---- failed sign-out ---------------------------------------------------
   await page.click('.tab-btn[data-tab="shopify"]'); await wait(1000);
   await dev('failRevoke=1');
-  await page.click('#sb-logout'); await wait(2000);
+  await signOutClick(); await wait(2000);
   const f = await page.evaluate(() => ({
     state: window.SBAuth.state, locked: document.documentElement.classList.contains('sb-locked'),
     retry: getComputedStyle(document.getElementById('sb-logout-retry')).display !== 'none',
@@ -287,12 +289,12 @@ try {
   pass('after a failed sign-out, a reload restores the still-valid session (honest)', await page.evaluate(() => window.SBAuth.state === 'signed_in'));
 
   // ---- slow answer after sign-out (in-flight) ----------------------------
-  await page.waitForFunction(() => /Sales period/.test(document.querySelector('#sb-data-status')?.innerText || ''), null, { timeout: 30000 });
+  await page.waitForFunction(() => /Sales period/.test(document.querySelector('#sb-data-status')?.textContent || ''), null, { timeout: 30000 });
   await dev('failRevoke=0&delayRowsMs=4000');
   await page.evaluate(() => { snapshots = snapshots.filter(s => !window.sbIsSharedDerived(s)); window.SBDataSettings.refresh(); });
   await wait(800);
   const cookieBefore = (await ctx.cookies()).find(c => c.name === '__Host-sbpb_session');
-  await page.click('#sb-logout').catch(() => {});
+  await signOutClick().catch(() => {});
   await wait(500);
   // the reload after a confirmed sign-out happens here; then wait past the delayed answer
   await wait(5500);

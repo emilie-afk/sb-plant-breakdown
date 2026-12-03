@@ -135,14 +135,64 @@
   .data-status{padding:10px 14px;margin-bottom:8px;font-size:13px}
   .data-status:empty,.period-bar:empty{display:none}
   .period-bar select{min-width:120px}
+  /* Layout: one toolbar per tab, compact status, filters behind a toggle. */
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .topbar h1{margin:0}
+  .topbar-right{display:flex;gap:8px;align-items:center}
+  .toolbar{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;flex-wrap:wrap}
+  .toolbar .period-bar{flex:1;margin-bottom:0;min-width:320px}
+  .toolbar .period-bar:empty{display:none}
+  details.menu{position:relative}
+  details.menu > summary{list-style:none;cursor:pointer;background:#fff;color:var(--accent);border:1px solid var(--accent);
+    padding:6px 12px;font-size:12px;border-radius:6px;white-space:nowrap;user-select:none}
+  details.menu > summary::-webkit-details-marker{display:none}
+  details.menu[open] > summary{background:var(--accent);color:#fff}
+  details.menu .menu-body{position:absolute;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--border);border-radius:8px;
+    box-shadow:0 6px 18px rgba(0,0,0,.12);padding:6px;z-index:50;display:flex;flex-direction:column;gap:4px;min-width:250px}
+  details.menu .menu-body button{text-align:left;width:100%}
+  .toolbar details.menu > summary{padding:9px 14px;font-size:13px}
+  .data-status{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 14px;margin-bottom:10px;font-size:13px}
+  .data-status:empty{display:none}
+  .ds-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+  .ds-line .ds-main{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ds-alert{margin-top:4px}
+  details.more > summary{cursor:pointer;color:var(--accent);font-size:12px;list-style:none;display:inline}
+  details.more > summary::-webkit-details-marker{display:none}
+  details.more > summary::after{content:" ▸"}
+  details.more[open] > summary::after{content:" ▾"}
+  details.more .more-body{margin-top:6px}
+  .scopebar details.filters{display:inline-block}
+  .scopebar details.filters > summary{display:inline-block;list-style:none;cursor:pointer;color:var(--accent);border:1px solid var(--accent);background:#fff;
+    border-radius:6px;padding:6px 12px;font-size:12px;user-select:none}
+  .scopebar details.filters > summary::-webkit-details-marker{display:none}
+  .scopebar details.filters[open] > summary{background:var(--accent);color:#fff}
+  .scopebar .filters-body{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #cfe3cf}
+  .scopebar details.filters[open]{flex-basis:100%;order:10}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:4px;background:#e8f5e9;color:var(--up);border:1px solid #c8e6c9;border-radius:12px;
+    padding:2px 4px 2px 10px;font-size:12px}
+  .chip button{background:transparent;color:var(--up);padding:0 6px;font-size:13px;line-height:1}
+  .warnings:empty{display:none}
+  .warnings{background:#fffaf2;border:1px solid #ffcc80;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-size:13px;color:#8a5a00}
+  details.report-details > summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:14px}
+  details.report-details[open] > summary{margin-bottom:10px}
+  details.report-details .picker{margin-bottom:10px}
 /* Until a session is confirmed (and while signing out), only the sign-in overlay shows. */
 html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
 </style>
 </head>
 <body>
 
-<h1>🌵 Succulents Box — Sales Breakdown Analyzer</h1>
-<div class="sub">Shopify sales load automatically from the daily collection. Amazon reports are uploaded by hand under ⚙ Data settings, which also holds the session, import history and troubleshooting.</div>
+<header class="topbar">
+  <h1>🌵 Succulents Box — Sales Breakdown Analyzer</h1>
+  <div class="topbar-right">
+    <button class="tab" id="data-settings-btn" title="Data sources, uploads, report history and troubleshooting">⚙ Data settings</button>
+    <details class="menu" id="acct-menu">
+      <summary title="Account">👤 <span id="sb-session-who"></span> ▾</summary>
+      <div class="menu-body"><button class="tab" id="sb-logout" style="display:none">Sign out</button></div>
+    </details>
+  </div>
+</header>
 
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:12px;flex-wrap:wrap">
   <div class="tabs" style="align-items:center;flex-wrap:wrap">
@@ -157,11 +207,6 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
     <button class="tab-btn" data-tab="cross">⇆ Cross-channel</button>
     <button class="tab-btn" data-tab="ovm">⇆ Owned vs Market</button>
     <button class="tab-btn" data-tab="oppmap">🎯 Opportunity Map</button>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center">
-    <span class="small" id="sb-session-who"></span>
-    <button class="tab" id="sb-logout" style="display:none">Sign out</button>
-    <button class="tab" id="data-settings-btn" title="Session, uploads, import history, backups and troubleshooting">⚙ Data settings</button>
   </div>
 </div>
 
@@ -183,15 +228,16 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
 
 <!-- ============== AMAZON ============== -->
 <div class="tab-panel" id="tab-amazon">
-  <div class="picker period-bar" id="az-period"></div>
-  <div class="picker">
-    <label>Report</label><select id="amazon-snap-select"></select>
-    <label>vs Compare</label><select id="amazon-compare-select"></select>
-    <div class="right">
-      <button class="tab" data-upload="amazon" title="Amazon reports are uploaded by hand">⬆ Upload Amazon report</button>
-      <button class="tab" id="amazon-download">⬇ Clean data</button>
-      <button class="tab" id="amazon-download-breakdown">⬇ Breakdown (group + all products)</button>
-    </div>
+  <div class="toolbar">
+    <div class="picker period-bar" id="az-period"></div>
+    <details class="menu export-menu">
+      <summary>⬇ Export ▾</summary>
+      <div class="menu-body">
+        <button class="tab" id="amazon-download-breakdown">Summary + product breakdown</button>
+        <button class="tab" id="az-group-download">Groups (CSV)</button>
+        <button class="tab" id="amazon-download">Source data (clean)</button>
+      </div>
+    </details>
   </div>
 
   <!-- Same shared-scope contract as the Shopify tab. -->
@@ -203,23 +249,24 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <option value="glance">Glance views</option>
       <option value="inv">Available inventory</option>
     </select>
-    <label>Group</label><select id="az-group"></select>
+    <input id="az-search" placeholder="Search product or ASIN…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:180px">
+    <details class="filters" data-filters-for="az-scopebar"><summary>Filters <span class="f-count"></span> ▾</summary><div class="filters-body"><label>Group</label><select id="az-group"></select>
     <label>Scope</label>
     <select id="az-plantscope">
       <option value="all">All products</option>
       <option value="plants">Plants only</option>
       <option value="nonplants">Non-plant products only</option>
     </select>
-    <input id="az-search" placeholder="Search product or ASIN…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:180px">
-    <label style="text-transform:none;letter-spacing:0"><input type="checkbox" id="az-flagged" style="vertical-align:middle"> Flagged only</label>
+      <label style="text-transform:none;letter-spacing:0"><input type="checkbox" id="az-flagged" style="vertical-align:middle"> Flagged only</label></div></details>
+    <span class="chips" data-chips-for="az-scopebar"></span>
     <button class="tab" id="az-reset">Reset</button>
   </div>
 
+  <div class="warnings" id="az-warnings"></div>
   <div class="banner" id="amazon-mode-banner"></div>
   <div id="amazon-empty" class="empty" style="display:block">No Amazon reports yet. <button class="tab" data-upload="amazon">Upload Amazon report</button></div>
 
   <div id="amazon-content" style="display:none">
-    <div class="panel" id="az-provenance" style="padding:12px 16px"></div>
     <div class="panel" id="amazon-insights" style="display:none"></div>
     <div class="grid cards" id="amazon-cards"></div>
 
@@ -234,7 +281,6 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
     <div class="panel">
       <div class="panel-h">
         <h2>Product breakdown <span class="pill" id="amazon-genus-count"></span></h2>
-        <div class="actions"><button class="tab" id="az-group-download">⬇ Download groups CSV</button></div>
       </div>
       <div class="filterbar"><input id="amazon-genus-search" placeholder="Search group…"></div>
       <div class="scroll"><table><thead><tr id="amazon-genus-thead"></tr></thead><tbody id="amazon-genus-tbody"></tbody></table></div>
@@ -309,21 +355,32 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <div class="scroll"><table><thead><tr id="amazon-alerts-thead"></tr></thead><tbody id="amazon-alerts-tbody"></tbody></table></div>
     </div>
   </div>
+  <details class="panel report-details" id="az-report-details">
+    <summary>Report details</summary>
+    <div class="picker">
+      <label>Single saved report</label><select id="amazon-snap-select"></select>
+      <label>vs Compare</label><select id="amazon-compare-select"></select>
+      <div class="right"><button class="tab" data-upload="amazon" title="Amazon reports are uploaded by hand">⬆ Upload Amazon report</button></div>
+    </div>
+    <div id="az-provenance"></div>
+  </details>
 </div>
 
 
 <!-- ============== SHOPIFY ============== -->
 <div class="tab-panel" id="tab-shopify" style="display:block">
-  <div class="panel data-status" id="sb-data-status"></div>
-  <div class="picker period-bar" id="sb-period"></div>
-  <div class="picker">
-    <label>Report</label><select id="shopify-snap-select"></select>
-    <label>vs Compare</label><select id="shopify-compare-select"></select>
-    <div class="right">
-      <button class="tab" id="shopify-download">⬇ Clean data</button>
-      <button class="tab" id="shopify-download-breakdown">⬇ Breakdown (group + all products)</button>
-    </div>
+  <div class="toolbar">
+    <div class="picker period-bar" id="sb-period"></div>
+    <details class="menu export-menu">
+      <summary>⬇ Export ▾</summary>
+      <div class="menu-body">
+        <button class="tab" id="shopify-download-breakdown">Summary + product breakdown</button>
+        <button class="tab" id="sb-group-download">Groups (CSV)</button>
+        <button class="tab" id="shopify-download">Source data (clean)</button>
+      </div>
+    </details>
   </div>
+  <div class="data-status" id="sb-data-status"></div>
 
   <!-- Shared scope. Every card, chart, table, comparison and download below
        reads this one object, so a vendor filter cannot mean one thing in the
@@ -336,7 +393,8 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <option value="gross">Gross sales</option>
       <option value="units">Net items sold</option>
     </select>
-    <label>Vendor</label><select id="sb-vendor"></select>
+    <input id="sb-search" placeholder="Search product…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:170px">
+    <details class="filters" data-filters-for="shopify-scopebar"><summary>Filters <span class="f-count"></span> ▾</summary><div class="filters-body"><label>Vendor</label><select id="sb-vendor"></select>
     <label>Type</label><select id="sb-ptype"></select>
     <label>Group</label><select id="sb-group"></select>
     <label class="sb-chan-l">Channel</label>
@@ -351,16 +409,16 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <option value="plants">Plants only</option>
       <option value="nonplants">Non-plant products only</option>
     </select>
-    <input id="sb-search" placeholder="Search product…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:170px">
-    <label style="text-transform:none;letter-spacing:0"><input type="checkbox" id="sb-flagged" style="vertical-align:middle"> Flagged only</label>
+      <label style="text-transform:none;letter-spacing:0"><input type="checkbox" id="sb-flagged" style="vertical-align:middle"> Flagged only</label></div></details>
+    <span class="chips" data-chips-for="shopify-scopebar"></span>
     <button class="tab" id="sb-reset">Reset</button>
   </div>
 
+  <div class="warnings" id="sb-warnings"></div>
   <div class="banner" id="shopify-mode-banner"></div>
   <div id="shopify-empty" class="empty" style="display:block">No saved Shopify report yet. Reports appear here automatically after the daily collection.</div>
 
   <div id="shopify-content" style="display:none">
-    <div class="panel" id="sb-provenance" style="padding:12px 16px"></div>
     <div class="panel" id="shopify-insights" style="display:none"></div>
     <div class="grid cards" id="shopify-cards"></div>
 
@@ -375,9 +433,6 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
     <div class="panel">
       <div class="panel-h">
         <h2>Product breakdown <span class="pill" id="shopify-genus-count"></span></h2>
-        <div class="actions">
-          <button class="tab" id="sb-group-download">⬇ Download groups CSV</button>
-        </div>
       </div>
       <div class="filterbar"><input id="shopify-genus-search" placeholder="Search group…"></div>
       <div class="scroll"><table><thead><tr id="shopify-genus-thead"></tr></thead><tbody id="shopify-genus-tbody"></tbody></table></div>
@@ -443,19 +498,28 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       </div>
     </div>
   </div>
+  <details class="panel report-details" id="sb-report-details">
+    <summary>Report details</summary>
+    <div class="picker">
+      <label>Single saved report</label><select id="shopify-snap-select"></select>
+      <label>vs Compare</label><select id="shopify-compare-select"></select>
+    </div>
+    <div id="sb-provenance"></div>
+  </details>
 </div>
 
 <!-- ============== VENDORS ============== -->
 <div class="tab-panel" id="tab-vendors">
-  <div class="panel data-status" id="vn-data-status"></div>
-  <div class="picker period-bar" id="vn-period"></div>
-  <div class="picker">
-    <label>Report</label><select id="vendors-snap-select"></select>
-    <label>vs Compare</label><select id="vendors-compare-select"></select>
-    <div class="right">
-      <button class="tab" id="vendors-download">⬇ Download vendor summary</button>
-    </div>
+  <div class="toolbar">
+    <div class="picker period-bar" id="vn-period"></div>
+    <details class="menu export-menu">
+      <summary>⬇ Export ▾</summary>
+      <div class="menu-body">
+        <button class="tab" id="vendors-download">Vendor summary</button>
+      </div>
+    </details>
   </div>
+  <div class="data-status" id="vn-data-status"></div>
   <div class="picker scopebar" id="vendors-scopebar" style="display:none">
     <label>Measure</label>
     <select id="vn-measure">
@@ -464,7 +528,8 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <option value="gross">Gross sales</option>
       <option value="units">Net items sold</option>
     </select>
-    <label>Type</label><select id="vn-ptype"></select>
+    <input id="vn-search" placeholder="Search product…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:170px">
+    <details class="filters" data-filters-for="vendors-scopebar"><summary>Filters <span class="f-count"></span> ▾</summary><div class="filters-body"><label>Type</label><select id="vn-ptype"></select>
     <label class="vn-chan-l">Channel</label>
     <select id="vn-channel" title="Amazon orders reach Shopify through Sellbrite">
       <option value="own">Own store (excl. Amazon via Sellbrite)</option>
@@ -477,14 +542,15 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <option value="plants">Plants only</option>
       <option value="nonplants">Non-plant products only</option>
     </select>
-    <input id="vn-search" placeholder="Search product…" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:170px">
+      </div></details>
+    <span class="chips" data-chips-for="vendors-scopebar"></span>
     <button class="tab" id="vn-reset">Reset</button>
   </div>
+  <div class="warnings" id="vn-warnings"></div>
   <div id="vendors-empty" class="empty" style="display:block">
     No saved Shopify report yet. Vendor analytics appear automatically once the daily collection has stored a report.
   </div>
   <div id="vendors-content" style="display:none">
-    <div class="panel" id="vn-provenance" style="padding:12px 16px"></div>
     <div class="grid cards" id="vn-cards"></div>
     <div class="panel">
       <div class="panel-h">
@@ -598,6 +664,14 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
       <div class="scroll" style="max-height:520px"><table><thead><tr id="external-tp-thead"></tr></thead><tbody id="external-tp-tbody"></tbody></table></div>
     </div>
   </div>
+  <details class="panel report-details" id="vn-report-details">
+    <summary>Report details</summary>
+    <div class="picker">
+      <label>Single saved report</label><select id="vendors-snap-select"></select>
+      <label>vs Compare</label><select id="vendors-compare-select"></select>
+    </div>
+    <div id="vn-provenance"></div>
+  </details>
 </div>
 
 <div class="tab-panel" id="tab-oppmap">
@@ -865,6 +939,7 @@ html.sb-locked body > *:not(#sb-login) { visibility: hidden !important; }
 <script src="period-view.js"></script>
 <script src="market-view.js"></script>
 <script src="channel-guard.js"></script>
+<script src="layout-view.js"></script>
 
 </body>
 </html>
