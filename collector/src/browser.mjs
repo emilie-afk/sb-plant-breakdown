@@ -150,7 +150,7 @@ export async function exportReport(page, url, { timeoutMs = 120000 } = {}) {
   await modal.getByRole('radio', { name: /Comma Separated Values/i }).check({ timeout: 10000 });
   await modal.getByRole('radio', { name: /All results from the data query/i }).check({ timeout: 10000 });
   const dlPromise = page.waitForEvent('download', { timeout: timeoutMs });
-  await modal.getByRole('button', { name: /^Export$/ }).click({ timeout: 10000 });
+  await modal.getByRole('button', { name: /^Export( report)?$/ }).first().click({ timeout: 10000 });
   const dl = await dlPromise;
   const p = await dl.path();
   const text = fs.readFileSync(p, 'utf8');
