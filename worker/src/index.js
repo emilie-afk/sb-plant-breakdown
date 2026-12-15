@@ -29,6 +29,11 @@
 //                     Revoke with `wrangler secret delete REPORTING_SECRET` (and REPORTING_SECRET_NEXT, which
 //                     holds the new key only while a rotation is in progress).
 // A bearer equal to two or more of these secrets grants nothing: every secret must be different.
+//   READONLY_API_TOKEN  the management dashboard's server, on /api/readonly/v1 only (readonly.js), with
+//                     READONLY_API_ENABLED=true. GET only; no other route accepts it, and it is not one of the roles
+//                     below, so a collision with another secret switches off only /api/readonly/v1 (503), never a
+//                     role. READONLY_API_TOKEN_NEXT
+//                     holds the new key during a rotation. Revoke by deleting both or unsetting READONLY_API_ENABLED.
 //   DASHBOARD_SECRET  administration (all of the above except collector-only
 //                     failure records); for the operator's own tools, kept in
 //                     Windows Credential Manager, never in a browser.
@@ -41,6 +46,7 @@
 import { validateProductReport, contentHash } from "./validate.js";
 import * as store from "./store.js";
 import { validateVendorMap, suspiciousDrop } from "./vendormap.js";
+import { readonlyHandler, isReadonlyPath } from "./readonly.js";
 
 const MAX_BODY = 8 * 1024 * 1024;
 
@@ -206,6 +212,8 @@ export default {
     const cors = corsHeaders(req, env);
     const reply = (body, status) => json(body, status, cors);
 
+    // Read-only API: server-to-server, its own credential, no CORS (readonly.js).
+    if (isReadonlyPath(url.pathname)) return readonlyHandler(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/v1/health") return reply({ ok: true, service: "sb-plant-breakdown", time: store.nowIso() });
 
