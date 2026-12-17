@@ -104,3 +104,45 @@ test('the vendor of each row is withheld unless READONLY_API_INCLUDE_FIELDS list
   const on = (await call(e2, 'GET', `/api/readonly/v1/datasets/report-rows?report_id=${ID}&limit=5`, RO)).json;
   assert.ok(on.data.every((x) => 'vendor' in x)); assert.deepEqual(on.completeness, { fields_withheld: [] });
 });
+
+test('market supplier-store channels are generalised on every page while vendor access is off', async () => {
+  const e = env();
+  const p = payload();
+  const body = { ...p, source: 'market', reportScope: 'readonly_channel_fixture',
+    rows: p.rows.map((r) => ({ ...r, vendor: 'Fictional Supplier', salesChannel: 'Fictional Supplier Store' })) };
+  const imported = await call(e, 'POST', '/v1/ingest/product-report', K.INGEST_SECRET, body);
+  assert.equal(imported.status, 200);
+  const id = encodeURIComponent('market:readonly_channel_fixture:2026-09-01:2026-09-30:r1');
+  let cursor = null, seen = 0, pages = 0;
+  do {
+    const result = await call(e, 'GET', `/api/readonly/v1/datasets/report-rows?report_id=${id}&limit=50${cursor ? '&cursor=' + cursor : ''}`, RO);
+    assert.equal(result.status, 200);
+    assert.ok(!JSON.stringify(result.json).includes('Fictional Supplier'));
+    assert.ok(result.json.data.every((r) => !('vendor' in r) && r.sales_channel === 'Market'));
+    assert.deepEqual(result.json.completeness.fields_withheld, ['vendor', 'sales_channel']);
+    seen += result.json.data.length; pages++;
+    cursor = result.json.pagination.next_cursor;
+  } while (cursor);
+  assert.equal(seen, body.rows.length);
+  assert.ok(pages > 1);
+  const original = await call(e, 'GET', `/v1/reports/${id}/rows?limit=5`, K.VIEWER_SECRET);
+  assert.ok(original.json.rows.every((r) => r.salesChannel === 'Fictional Supplier Store'));
+  const optedIn = await call({ ...e, READONLY_API_INCLUDE_FIELDS: 'vendor' }, 'GET', `/api/readonly/v1/datasets/report-rows?report_id=${id}&limit=5`, RO);
+  assert.ok(optedIn.json.data.every((r) => r.vendor === 'Fictional Supplier' && r.sales_channel === 'Fictional Supplier Store'));
+  assert.deepEqual(optedIn.json.completeness.fields_withheld, []);
+});
+
+test('non-market sales channels remain available when vendors are withheld', async () => {
+  for (const source of ['shopify', 'amazon']) {
+    const e = env();
+    const p = payload();
+    const body = { ...p, source, reportScope: 'readonly_channel_fixture',
+      rows: p.rows.map((r) => ({ ...r, salesChannel: 'Online channel' })) };
+    assert.equal((await call(e, 'POST', '/v1/ingest/product-report', K.INGEST_SECRET, body)).status, 200);
+    const id = encodeURIComponent(`${source}:readonly_channel_fixture:2026-09-01:2026-09-30:r1`);
+    const result = await call(e, 'GET', `/api/readonly/v1/datasets/report-rows?report_id=${id}&limit=5`, RO);
+    assert.equal(result.status, 200);
+    assert.ok(result.json.data.every((r) => r.sales_channel === 'Online channel' && !('vendor' in r)));
+    assert.deepEqual(result.json.completeness.fields_withheld, ['vendor']);
+  }
+});

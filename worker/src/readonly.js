@@ -29,11 +29,14 @@ const report = (r) => ({
   exclusion_labels: r.exclusionLabels ?? null,
   collected_at: r.collected_at ?? null, imported_at: r.imported_at ?? null, activated_at: r.activated_at ?? null, confirmed_at: r.confirmed_at ?? null,
 });
-// The vendor of each row is withheld unless READONLY_API_INCLUDE_FIELDS lists "vendor" (open field-access decision).
+// Vendor access also covers market sales-channel labels, which can name supplier stores.
+// Otherwise market channels are generalised before they leave the Worker.
 const includeVendor = (env) => String(env?.READONLY_API_INCLUDE_FIELDS || "").split(",").map((s) => s.trim()).includes("vendor");
-const row = (x, withVendor) => ({ seq: x.seq, product_id: x.productId ?? null, asin: x.asin ?? null, sku: x.sku ?? null, title: x.title,
+const row = (x, withVendor, market) => ({ seq: x.seq, product_id: x.productId ?? null, asin: x.asin ?? null, sku: x.sku ?? null, title: x.title,
   ...(withVendor ? { vendor: x.vendor ?? null } : {}),
-  product_type: x.productType ?? null, sales_channel: x.salesChannel ?? null, current: x.cur, prior: x.prior });
+  product_type: x.productType ?? null,
+  sales_channel: market && !withVendor && x.salesChannel ? "Market" : x.salesChannel ?? null,
+  current: x.cur, prior: x.prior });
 const run = (x) => ({ id: x.id, source: x.source, report_scope: x.report_scope ?? null, period: { from: x.period_start ?? null, to: x.period_end ?? null },
   started_at: x.started_at, finished_at: x.finished_at ?? null, outcome: x.outcome, error_code: x.error_code ?? null,
   row_count: x.row_count ?? null, report_id: x.report_id ?? null, revision: x.revision ?? null });
@@ -77,7 +80,9 @@ export const readonlyHandler = createReadonlyApi({
         if (!r) throw notFound("No such report.");
         const more = r.rows.length > query.limit;
         const withVendor = includeVendor(env);
-        return { data: r.rows.slice(0, query.limit).map((x) => row(x, withVendor)), filters: { report_status: r.status }, completeness: { fields_withheld: withVendor ? [] : ["vendor"] },
+        const market = id.startsWith("market:");
+        return { data: r.rows.slice(0, query.limit).map((x) => row(x, withVendor, market)), filters: { report_status: r.status },
+          completeness: { fields_withheld: withVendor ? [] : ["vendor", ...(market ? ["sales_channel"] : [])] },
           pagination: { limit: query.limit, next_cursor: more ? encodeCursor({ o: offset + query.limit }) : null, has_more: more } };
       },
     },
