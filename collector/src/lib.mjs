@@ -363,6 +363,16 @@ export function validateConfig(cfg) {
     }
   }
   if (cfg.vendorMaster != null) errs.push(...validateVendorMasterConfig(cfg.vendorMaster));
+  if (cfg.giftSales != null) {
+    const g = cfg.giftSales;
+    if (typeof g !== 'object') errs.push('giftSales must be an object.');
+    else {
+      try { const u = new URL(g.dashboardUrl); if (u.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(u.hostname)) errs.push('giftSales.dashboardUrl must be https.'); }
+      catch { errs.push('giftSales.dashboardUrl is not a URL.'); }
+      if (g.credentialTarget !== undefined && !/^[\w.-]{1,128}$/.test(g.credentialTarget)) errs.push('giftSales.credentialTarget is not a valid name.');
+      if (g.backfill && !/^\d{4}-\d{2}-\d{2}$/.test(String(g.backfill.earliest))) errs.push('giftSales.backfill.earliest must be YYYY-MM-DD.');
+    }
+  }
   for (const k of Object.keys(cfg)) {
     if (/secret|password|token|apikey|api_key/i.test(k) && !/CredentialTarget$/.test(k)) errs.push(`Config key "${k}" looks like a secret. Secrets belong in Windows Credential Manager, not the config file.`);
   }

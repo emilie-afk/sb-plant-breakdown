@@ -117,10 +117,16 @@ export async function openExportDialog(page) {
 // Opens the saved report with the period's query, reads the Summary row off
 // the page, exports "All results" as CSV and returns the file text plus the
 // page totals, so the file can be checked against what Shopify showed.
-export async function exportReport(page, url, { timeoutMs = 120000 } = {}) {
+// requireSummary: false for queries whose table has no "Summary" row (the gift-sales queries group by day first);
+// then the export waits for the table's first data row, and the reconciliation happens on the dashboard.
+export async function exportReport(page, url, { timeoutMs = 120000, requireSummary = true } = {}) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const summary = page.locator('[role=row]').filter({ hasText: /^\s*Summary/ }).first();
-  await summary.waitFor({ timeout: 90000 });
+  if (requireSummary) {
+    const summary = page.locator('[role=row]').filter({ hasText: /^\s*Summary/ }).first();
+    await summary.waitFor({ timeout: 90000 });
+  } else {
+    await page.locator('main [role=row]').nth(1).waitFor({ timeout: 90000 });
+  }
   await page.waitForTimeout(1500); // let the figures settle after the query runs
 
   const pageTotals = await page.evaluate(() => {
