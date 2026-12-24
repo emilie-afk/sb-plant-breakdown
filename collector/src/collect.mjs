@@ -241,16 +241,22 @@ export async function main() {
       }
       let ss = null;
       // An earlier run found the automated ShipStation window signed out: do
-      // not open it again until a person has signed in through the normal
-      // window (npm run login:shipstation) or asks for a retry.
+      // not open the 30-minute sign-in window again until a person runs
+      // npm run login:shipstation, but re-check the saved session each run.
       const SSmod = await import('./shipstation.mjs');
       const block = fromFile || flag('retry-shipstation') ? null : SSmod.readSignInBlock(paths.base);
       if (flag('retry-shipstation')) SSmod.clearSignInBlock(paths.base);
-      if (block) {
-        ss = { code: EXIT.SIGN_IN_NEEDED,
-               status: 'ShipStation sign-in needed since ' + block.since.slice(0, 10) +
-                       ' (automated window not reopened; run npm run login:shipstation)' };
-        log('Market data skipped: ' + ss.status + '.');
+      if (block && mPeriods.length) {
+        // Re-check quietly once per run (no 30-minute sign-in window): a saved
+        // session often still works, and then the block is cleared here.
+        ss = await openShipStation(cfg, browser, { recheck: true }).catch(profileBusy);
+        if (ss.code === EXIT.SIGN_IN_NEEDED || ss.code === EXIT.CAPTCHA) {
+          ss = { code: ss.code,
+                 status: 'ShipStation sign-in needed since ' + block.since.slice(0, 10) +
+                         ' (re-checked this run, still signed out; run npm run login:shipstation)' };
+        }
+        if (ss.code) log('Market data skipped: ' + ss.status + '.');
+        else log('ShipStation re-check: still signed in; sign-in block cleared.');
       }
       for (const period of mPeriods) {
         const rid = makeRunId();
@@ -320,7 +326,7 @@ export async function main() {
 
 // A page on the ShipStation Product Sales report, signed in. Reuses the
 // Shopify browser when it is open (same collector profile).
-async function openShipStation(cfg, shopifyBrowser) {
+async function openShipStation(cfg, shopifyBrowser, opts = {}) {
   const B = await import('./browser.mjs');
   const S = await import('./signin.mjs');
   const SS = await import('./shipstation.mjs');
@@ -341,7 +347,7 @@ async function openShipStation(cfg, shopifyBrowser) {
   };
   if (s === 'authenticated') { SS.clearSignInBlock(base); return { context, page }; }
   if (s === 'unknown') return failed(EXIT.UNKNOWN_PAGE, 'unknown_page (ShipStation)');
-  const wait = headed ? (cfg.signInWaitMinutes ?? 30) : 0;
+  const wait = headed && !opts.recheck ? (cfg.signInWaitMinutes ?? 30) : 0;
   if (shopifyBrowser && shopifyBrowser.context === context) shopifyBrowser.code = shopifyBrowser.code || null;
   await context.close().catch(() => {});
   if (shopifyBrowser && shopifyBrowser.context === context) shopifyBrowser.context = null;

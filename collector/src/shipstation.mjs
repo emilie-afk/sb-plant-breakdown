@@ -60,10 +60,14 @@ export async function authState(page) {
   if (/(^|\.)shipstation\.com$/.test(url.hostname) && /\/dashboard\/reports\/ProductSales/i.test(url.pathname) && /Product Sales/.test(text)) return 'authenticated';
   return 'unknown';
 }
+// Only "authenticated" ends the wait early. ShipStation can pass through its sign-in address (or a short
+// "just a moment" check) while it refreshes a session that is still signed in, so a sign-in page seen once is
+// not proof of a sign-out: keep watching until the time is up and report what the page shows then
+// (2026-11-18: a signed-in profile was reported as login_required and raised a false "signed out" alert).
 export async function settleAuthState(page, ms = 30000) {
   const end = Date.now() + ms; let s = 'unknown';
-  while (Date.now() < end) { s = await authState(page); if (s !== 'unknown') return s; await page.waitForTimeout(700); }
-  return s;
+  while (Date.now() < end) { s = await authState(page); if (s === 'authenticated') return s; await page.waitForTimeout(700); }
+  return await authState(page);
 }
 
 // Runs the report for one period and exports it as CSV. Returns
