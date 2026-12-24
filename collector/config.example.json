@@ -34,6 +34,9 @@
   "_storeGroupsComment": "Optional. Groups ShipStation store names into one market store (case-insensitive regex). Use the same rules as the dashboard's private market_config setting so saved reports keep the same store names; keep the real rules in config.local.json only.",
   "_amazonComment": "Optional. Checks for Amazon Custom Analytics child-item exports imported with src/amazon-import.mjs. requireIndependentCheck: refuse a file unless a daily report for the same days is given (--daily). freshMinutes: how long after the recorded collection time the file may have been saved.",
   "amazon": { "marketplace": "United States", "requireIndependentCheck": true, "freshMinutes": 120 },
+  "_giftSalesComment": "Optional. Gift-product sales for the Marketing Dashboard: order lines and day totals from Shopify's sales data, re-read for recentDays every run, the previous month again on monthlyReread days, older weeks filled back to backfill.earliest. The dashboard credential lives in Windows Credential Manager under credentialTarget. enabled stays false until the dashboard side is set up.",
+  "giftSales": { "enabled": false, "dashboardUrl": "https://marketing-dashboard.example", "credentialTarget": "sb-gift-sales-ingest",
+    "recentDays": 14, "chunkDays": 7, "monthlyReread": [2, 16], "backfill": { "earliest": "2026-01-01", "maxChunksPerRun": 4 } },
   "periods": {
     "daily": ["month-to-date"],
     "closedMonths": { "lookback": 2, "onDays": [1, 2, 9, 16, 23] },

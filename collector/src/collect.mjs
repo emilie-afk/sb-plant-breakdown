@@ -8,10 +8,12 @@
 //                     (needs one period; used for retries from quarantine)
 //   --headless        run without a window (Shopify may then show a human check)
 //   --no-backfill     skip historical months this run
-//   --only shopify|market   collect one source only (default: both, when
-//                     config.shipstation is set)
+//   --only shopify|market|gift   collect one source only (default: all that
+//                     are configured: config.shipstation, config.giftSales)
 //   --refresh-vendor-map  rebuild the Products Master vendor map now, even if
 //                     today's is fresh (it is otherwise rebuilt once a day)
+//   --check-only      gift sales: send the real exports for every check, store
+//                     nothing (the release check before turning collection on)
 //   --retry-shipstation  try the automated ShipStation window once more even
 //                     though an earlier run found it signed out (see below)
 //
@@ -24,6 +26,9 @@
 // on the configured days (periods.closedMonths), and fills up to
 // periods.backfill.maxPerRun missing historical months (periods.backfill),
 // newest first. Failures are reported to the Worker so the dashboard shows them.
+//
+// GIFT SALES: with config.giftSales.enabled, order lines and day totals for recent days are sent to the Marketing
+// Dashboard (src/gift-sales.mjs), which stores them only when they reconcile.
 //
 // Exit code: 0 ok, otherwise the first failure (see EXIT in lib.mjs).
 import fs from 'node:fs';
@@ -55,8 +60,10 @@ export async function main() {
     else periods = periodsForToday(cfg, new Date());
   } catch (e) { console.error(safeError(e)); return EXIT.CONFIG; }
   const only = arg('only');
-  if (only && !['shopify', 'market'].includes(only)) { console.error('--only must be shopify or market.'); return EXIT.CONFIG; }
-  const wantMarket = only !== 'shopify' && !!(cfg.shipstation && cfg.shipstation.enabled !== false);
+  if (only && !['shopify', 'market', 'gift'].includes(only)) { console.error('--only must be shopify, market or gift.'); return EXIT.CONFIG; }
+  const wantGift = (!only || only === 'gift') && !!(cfg.giftSales && cfg.giftSales.enabled === true) && !arg('from-file');
+  if (only === 'gift' && !wantGift) { console.error('--only gift needs config.giftSales with enabled: true.'); return EXIT.CONFIG; }
+  const wantMarket = (!only || only === 'market') && !!(cfg.shipstation && cfg.shipstation.enabled !== false);
   if (wantMarket && !(Array.isArray(cfg.shipstation.storeGroups) && cfg.shipstation.storeGroups.length)) {
     // Store grouping used to be built in; it now lives in config.local.json. Without it,
     // new market reports name each ShipStation store separately (stored reports are unchanged).
@@ -64,7 +71,7 @@ export async function main() {
   }
   if (only === 'market' && !wantMarket) { console.error('--only market needs a "shipstation" section in the config.'); return EXIT.CONFIG; }
   const wantBackfill = scheduled && !flag('no-backfill') && !flag('dry-run') && cfg.periods && cfg.periods.backfill;
-  if (!periods.length && !wantBackfill) { log('Nothing to collect today.'); return EXIT.OK; }
+  if (!periods.length && !wantBackfill && !wantGift) { log('Nothing to collect today.'); return EXIT.OK; }
   const fromFile = arg('from-file');
   if (fromFile && periods.length !== 1) { console.error('--from-file needs exactly one period.'); return EXIT.CONFIG; }
   const dryRun = flag('dry-run');
@@ -112,10 +119,10 @@ export async function main() {
         periods = periods.concat(extra);
       } catch (e) { log('Backfill skipped: ' + safeError(e)); }
     }
-    if (!periods.length) { log('Nothing to collect today.'); return EXIT.OK; }
+    if (!periods.length && !wantGift) { log('Nothing to collect today.'); return EXIT.OK; }
     const basePeriods = periods.filter(p => p.kind !== 'backfill');
     let backfillStopped = false;
-    for (const period of (only === 'market' ? [] : periods)) {
+    for (const period of (only === 'market' || only === 'gift' ? [] : periods)) {
       if (period.kind === 'backfill' && backfillStopped) continue;
       const rid = makeRunId();
       const rec = { runId: rid, kind: 'shopify_total_sales_by_product', period: { start: period.start, end: period.end, kind: period.kind },
@@ -183,6 +190,39 @@ export async function main() {
       writeRunRecord(paths.runs, rec);
       if (code !== EXIT.OK && worst === EXIT.OK) worst = code;
       if (browser && browser.code) break; // sign-in problems affect every period
+    }
+
+    // ---- gift sales: order lines + day totals for the Marketing Dashboard ----
+    if (wantGift) {
+      const G = await import('./gift-sales.mjs');
+      const gstatePath = path.join(paths.base, 'gift-sales-state.json');
+      let gstate = {};
+      try { gstate = JSON.parse(fs.readFileSync(gstatePath, 'utf8')); } catch { gstate = {}; }
+      let gperiods = G.giftPeriods(cfg.giftSales, new Date(), gstate, cfg.timeZone);
+      if (arg('start') || arg('end')) gperiods = G.chunk(arg('start'), arg('end'), cfg.giftSales.chunkDays ?? 7).map(p => ({ ...p, kind: 'custom' }));
+      let gsecret = null;
+      if (!dryRun) {
+        try {
+          const { readWindowsCredential } = await import('./credentials.mjs');
+          gsecret = readWindowsCredential(cfg.giftSales.credentialTarget || 'sb-gift-sales-ingest').secret;
+        } catch (e) { console.error('Gift sales: ' + safeError(e)); if (worst === EXIT.OK) worst = EXIT.CONFIG; gperiods = []; }
+      }
+      if (gperiods.length) {
+        browser = browser || await openBrowser(cfg).catch(profileBusy);
+        const B = await import('./browser.mjs');
+        const exportCsv = async (url) => {
+          if (browser.code) throw new Error('Shopify sign-in needed: ' + browser.status);
+          return (await B.exportReport(browser.page, url, { requireSummary: false })).text;
+        };
+        const code = await G.collectGiftSales({ cfg, periods: gperiods, exportCsv, secret: gsecret, dryRun, checkOnly: flag('check-only'), log, runId: makeRunId,
+          quarantineDir: paths.quarantine,
+          record: (rec) => {
+            writeRunRecord(paths.runs, rec);
+            // A failed backfill period stays pending and is retried before the backfill moves further back.
+            if (rec.period.kind === 'backfill' && !dryRun && !flag('check-only')) { gstate = G.updateBackfillState(gstate, rec); fs.writeFileSync(gstatePath, JSON.stringify(gstate)); }
+          } });
+        if (code !== EXIT.OK && worst === EXIT.OK) worst = code;
+      }
     }
 
     // ---- market data: ShipStation Product Sales for the same periods ----
