@@ -270,7 +270,8 @@ export async function main() {
             ss = ss || await openShipStation(cfg, browser).catch(profileBusy);
             if (ss.code) { code = ss.code; rec.status = ss.status; throw Object.assign(new Error(ss.status), { quiet: true }); }
             const out = await (await import('./shipstation.mjs')).exportProductSales(ss.page, cfg, period);
-            text = out.text; rec.download = { via: 'browser', bytes: Buffer.byteLength(text), shownRange: out.shownRange };
+            text = out.text; rec.download = { via: 'browser', bytes: Buffer.byteLength(text), shownRange: out.shownRange, attempts: out.attempts || 1 };
+            if (out.retriedAfter) log(`market ${period.start}..${period.end}: first attempt failed (${out.retriedAfter}); second attempt worked.`);
           }
           const v = validateMarketExport(text, period, { timeZone: cfg.timeZone, currency: cfg.currency, client: os.hostname(),
                                                          storeGroups: (cfg.shipstation && cfg.shipstation.storeGroups) || [],

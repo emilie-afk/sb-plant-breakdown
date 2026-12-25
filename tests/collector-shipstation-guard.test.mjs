@@ -101,3 +101,44 @@ test('collector: profileDir shares an existing profile, never edits its settings
   assert.match(src, /openBrowser\(cfg\)\.catch\(profileBusy\)/);
   assert.match(src, /openShipStation\(cfg, browser\)\.catch\(profileBusy\)/);
 });
+
+// ── ShipStation export: a missed click names its step and is tried once more ──
+test('ShipStation step: a failure names the step and keeps the sign-in code', async () => {
+  await assert.rejects(SS.shipstationStep('Export to', async () => { throw new Error('locator.click: Timeout 30000ms exceeded.\nCall log: ...'); }),
+    (e) => e.shipstationStep === 'Export to' && /^ShipStation step "Export to" failed: locator\.click: Timeout 30000ms exceeded\.$/.test(e.message));
+  const signIn = Object.assign(new Error('signed out'), { code: 'sign_in' });
+  await assert.rejects(SS.shipstationStep('Date range', async () => { throw signIn; }), (e) => e.code === 'sign_in');
+  assert.equal(await SS.shipstationStep('CSV', async () => 7), 7);
+});
+test('ShipStation export: a missed click is tried once more; sign-in and wrong dates are not', async () => {
+  const period = { start: '2026-12-05', end: '2026-12-11' };
+  const stepFail = (name) => Object.assign(new Error(`ShipStation step "${name}" failed: timeout`), { shipstationStep: name });
+  let calls = 0;
+  const flaky = async () => { calls++; if (calls === 1) throw stepFail('Export to'); return { text: 'csv', shownRange: '2026-12-05..2026-12-11' }; };
+  const out = await SS.exportProductSales({}, {}, period, { once: flaky });
+  assert.equal(calls, 2); assert.equal(out.text, 'csv'); assert.equal(out.attempts, 2);
+  assert.match(out.retriedAfter, /step "Export to"/);
+
+  calls = 0;
+  const ok = await SS.exportProductSales({}, {}, period, { once: async () => { calls++; return { text: 'csv', shownRange: '' }; } });
+  assert.equal(calls, 1); assert.equal(ok.attempts, 1); assert.equal(ok.retriedAfter, null);
+
+  calls = 0;
+  await assert.rejects(SS.exportProductSales({}, {}, period, { once: async () => { calls++; throw stepFail('CSV'); } }), /step "CSV"/);
+  assert.equal(calls, 2, 'gives up after the second attempt');
+
+  for (const err of [Object.assign(stepFail('Date range'), { code: 'sign_in' }),
+                     new Error('ShipStation was asked for ProductSales 2026-12-04..2026-12-11, not 2026-12-05..2026-12-11.'),
+                     new Error('The Store filter is not "All Stores".')]) {
+    calls = 0;
+    await assert.rejects(SS.exportProductSales({}, {}, period, { once: async () => { calls++; throw err; } }));
+    assert.equal(calls, 1, 'not retried: ' + err.message);
+  }
+});
+test('collector: a market period that worked on the second attempt says so in the log', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'collector/src/collect.mjs'), 'utf8');
+  assert.match(src, /first attempt failed \(\$\{out\.retriedAfter\}\); second attempt worked\./);
+  const ss = fs.readFileSync(path.join(ROOT, 'collector/src/shipstation.mjs'), 'utf8');
+  assert.match(ss, /runReq\.catch\(\(\) => \{\}\)/, 'an abandoned request wait cannot end the process');
+  assert.match(ss, /dlPromise\.catch\(\(\) => \{\}\)/);
+});

@@ -70,10 +70,44 @@ export async function settleAuthState(page, ms = 30000) {
   return await authState(page);
 }
 
+// Runs one named step; a failure says which step it was (e.g. 'ShipStation step "Export to" failed: ...').
+async function step(name, fn) {
+  try { return await fn(); } catch (e) {
+    if (e && e.shipstationStep) throw e;
+    const err = new Error(`ShipStation step "${name}" failed: ${e && e.message ? e.message.split('\n')[0] : e}`);
+    err.shipstationStep = name; if (e && e.code) err.code = e.code;
+    throw err;
+  }
+}
+export { step as shipstationStep };
+
+// ShipStation's report page sometimes misses a click (a button not ready within
+// its time). Such a step failure is tried once more from a fresh page; the
+// export only reads, and every attempt checks the dates ShipStation is asked
+// for. Sign-in problems and wrong dates are never retried.
+export function retryableExportError(e) {
+  if (!e || !e.shipstationStep) return false;
+  if (e.code === 'sign_in') return false;
+  return true;
+}
 // Runs the report for one period and exports it as CSV. Returns
-// { text, shownRange } once ShipStation's own request has been checked to ask
-// for exactly the period's dates.
-export async function exportProductSales(page, cfg, period, { timeoutMs = 120000 } = {}) {
+// { text, shownRange, attempts, retriedAfter } once ShipStation's own request
+// has been checked to ask for exactly the period's dates.
+export async function exportProductSales(page, cfg, period, { timeoutMs = 120000, attempts = 2, once = exportProductSalesOnce } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const out = await once(page, cfg, period, { timeoutMs });
+      return { ...out, attempts: attempt, retriedAfter: last ? last.message : null };
+    } catch (e) {
+      last = e;
+      if (attempt >= attempts || !retryableExportError(e)) throw e;
+    }
+  }
+  throw last;
+}
+
+async function exportProductSalesOnce(page, cfg, period, { timeoutMs = 120000 } = {}) {
   await page.goto(reportUrl(cfg), { waitUntil: 'domcontentloaded' });
   if (await settleAuthState(page) !== 'authenticated') throw Object.assign(new Error('ShipStation is not signed in.'), { code: 'sign_in' });
 
@@ -82,13 +116,13 @@ export async function exportProductSales(page, cfg, period, { timeoutMs = 120000
   // button shows the current range, the store button "All Stores".
   const dateBtn = page.getByRole('button', { name: /^\d{2}\/\d{2}\/\d{4}\s*-\s*\d{2}\/\d{2}\/\d{4}$/ });
   if (await dateBtn.count() !== 1) throw new Error('Expected one date-range button, found ' + await dateBtn.count() + '.');
-  await dateBtn.click({ timeout: 20000 });
-  await page.getByText('Custom Range', { exact: true }).click({ timeout: 10000 });
+  await step('Date range', () => dateBtn.click({ timeout: 20000 }));
+  await step('Custom Range', () => page.getByText('Custom Range', { exact: true }).click({ timeout: 10000 }));
   const dates = page.getByPlaceholder('Select a Date');
   if (await dates.count() !== 2) throw new Error('Expected two custom-range date fields, found ' + await dates.count() + '.');
   await dates.nth(0).fill(mdY(period.start));
   await dates.nth(1).fill(mdY(period.end));
-  await page.getByRole('button', { name: /^Apply$/ }).click({ timeout: 10000 });
+  await step('Apply', () => page.getByRole('button', { name: /^Apply$/ }).click({ timeout: 10000 }));
 
   // All stores, products by SKU (the defaults); checked rather than assumed.
   if (await page.getByRole('button', { name: 'All Stores', exact: true }).count() !== 1) throw new Error('The Store filter is not "All Stores".');
@@ -107,17 +141,20 @@ export async function exportProductSales(page, cfg, period, { timeoutMs = 120000
     return b;
   };
   const runReq = page.waitForRequest(isGen, { timeout: 30000 });
-  await page.getByRole('button', { name: /^Run Report$/ }).click({ timeout: 10000 });
-  checkDates(await runReq);
+  runReq.catch(() => {});   // if a later step fails first, this wait must not end the process when it times out
+  await step('Run Report', () => page.getByRole('button', { name: /^Run Report$/ }).click({ timeout: 10000 }));
+  checkDates(await step('Run Report request', () => runReq));
   await page.waitForTimeout(3000);
 
-  await page.getByRole('button', { name: /^Export to/ }).click({ timeout: 10000 });
+  // The report renders in a frame after the request; give the export button up to 30 s to become ready.
+  await step('Export to', () => page.getByRole('button', { name: /^Export to/ }).click({ timeout: 30000 }));
   const dlPromise = page.waitForEvent('download', { timeout: timeoutMs });
+  dlPromise.catch(() => {});
   const csvReq = page.waitForRequest(isGen, { timeout: 30000 }).catch(() => null);
-  await page.getByRole('button', { name: /^CSV$/ }).click({ timeout: 10000 });
+  await step('CSV', () => page.getByRole('button', { name: /^CSV$/ }).click({ timeout: 20000 }));
   const r2 = await csvReq;
   if (r2) checkDates(r2);
-  const dl = await dlPromise;
+  const dl = await step('Download', () => dlPromise);
   const p = await dl.path();
   const text = fs.readFileSync(p, 'utf8');
   await dl.delete().catch(() => {});
